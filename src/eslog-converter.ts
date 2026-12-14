@@ -50,8 +50,7 @@ function escapeXML(str: string | null | undefined): string {
     .replace(/\//g, '&#47;');
 }
 
-function formatDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return new Date().toISOString().split('T')[0];
+function formatDate(dateStr: string): string {
 
   // First, handle RFC3339/ISO 8601 datetime format (YYYY-MM-DDTHH:MM:SS or variations)
   // This includes formats like 2025-09-12T08:38:28, 2025-09-12T08:38:28Z, 2025-09-12T08:38:28+00:00
@@ -102,69 +101,28 @@ function formatDate(dateStr: string | null | undefined): string {
     return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
   }
 
-  try {
-    const date = new Date(dateStr);
-    if (!Number.isNaN(date.getTime())) {
-      return date.toISOString().split('T')[0];
-    }
-  } catch {
-    // Fall through to return current date
-  }
+  throw new Error(`Unreadable date: ${dateStr}`);
+}
 
+function today(): string {
   return new Date().toISOString().split('T')[0];
+}
+
+function taxCategoryFor(rate: number): string {
+  if (rate === 0) return 'E';
+  if (rate < 10) return 'AA';
+  return 'S';
 }
 
 function getCurrencyCode(currency: string | null | undefined): string {
   if (!currency) return 'EUR';
 
-  const upperCurrency = currency.toUpperCase().trim();
-
-  // First priority: Check if it's already a valid 3-letter ISO currency code
+  const trimmed = currency.trim();
+  const upperCurrency = trimmed.toUpperCase();
   if (/^[A-Z]{3}$/.test(upperCurrency)) {
-    // Common ISO 4217 currency codes
-    const validCurrencies = [
-      'EUR',
-      'USD',
-      'GBP',
-      'CHF',
-      'JPY',
-      'CNY',
-      'CAD',
-      'AUD',
-      'NZD',
-      'SEK',
-      'NOK',
-      'DKK',
-      'PLN',
-      'CZK',
-      'HUF',
-      'RON',
-      'BGN',
-      'HRK',
-      'RSD',
-      'TRY',
-      'INR',
-      'BRL',
-      'MXN',
-      'ZAR',
-      'KRW',
-      'SGD',
-      'HKD',
-      'THB',
-      'MYR',
-      'IDR',
-      'PHP',
-      'AED',
-      'SAR',
-      'ILS',
-      'RUB',
-    ];
-    if (validCurrencies.includes(upperCurrency)) {
-      return upperCurrency;
-    }
+    return upperCurrency;
   }
 
-  // Second priority: Map currency symbols to codes
   const symbolMap: Record<string, string> = {
     '€': 'EUR',
     $: 'USD',
@@ -175,13 +133,11 @@ function getCurrencyCode(currency: string | null | undefined): string {
     Fr: 'CHF',
     kr: 'SEK',
   };
-
-  if (symbolMap[currency]) {
-    return symbolMap[currency];
+  if (symbolMap[trimmed]) {
+    return symbolMap[trimmed];
   }
 
-  // Default fallback
-  return 'EUR';
+  throw new Error(`Unknown currency: ${currency}`);
 }
 
 function extractVATId(vatId: string | null | undefined): string {
@@ -270,12 +226,13 @@ function countryNameToCode(country: string | null | undefined): string | null {
     NORGE: 'NO',
   };
 
-  // Check if it's already a country code
-  if (countryUpper.length === 2 && /^[A-Z]{2}$/.test(countryUpper)) {
+  if (countryMap[countryUpper]) {
+    return countryMap[countryUpper];
+  }
+  if (/^[A-Z]{2}$/.test(countryUpper)) {
     return countryUpper;
   }
-
-  return countryMap[countryUpper] || null;
+  return null;
 }
 
 function extractCountryCode(vatId: string | null | undefined, address: string | null | undefined): string {
@@ -343,6 +300,40 @@ function extractStreetAddress(address: string | null | undefined, city: string, 
   return lines[0].trim();
 }
 
+interface VatGroup {
+  rate: number;
+  base: number;
+  tax: number;
+}
+
+function buildVatBreakdown(
+  taxRate: number | null | undefined,
+  subtotal: number,
+  taxAmount: number,
+  items: NonNullable<InvoiceJSON['items']>,
+): VatGroup[] {
+  if (taxRate != null) {
+    return [{ rate: taxRate, base: subtotal, tax: taxAmount }];
+  }
+
+  const itemsWithRate = items.filter((item) => item.tax_rate != null);
+  if (itemsWithRate.length > 0) {
+    const groups = new Map<number, VatGroup>();
+    for (const item of itemsWithRate) {
+      const rate = item.tax_rate as number;
+      const base = item.amount_without_tax ?? 0;
+      const group = groups.get(rate) ?? { rate, base: 0, tax: 0 };
+      group.base += base;
+      group.tax += item.tax_amount ?? (base * rate) / 100;
+      groups.set(rate, group);
+    }
+    return [...groups.values()];
+  }
+
+  const rate = subtotal > 0 && taxAmount > 0 ? Math.round((taxAmount / subtotal) * 1000) / 10 : 0;
+  return [{ rate, base: subtotal, tax: taxAmount }];
+}
+
 export function convertJSONToESLOGXML(jsonData: InvoiceJSON | string): string {
   // Parse JSON if it's a string
   let invoice: InvoiceJSON;
@@ -358,11 +349,20 @@ export function convertJSONToESLOGXML(jsonData: InvoiceJSON | string): string {
   }
 
   // Extract and format data
-  const invoiceNumber = invoice.invoice_number || `INV-${Date.now()}`;
-  const invoiceDate = formatDate(invoice.dates?.invoice_date);
-  const serviceDate = invoice.dates?.service_date ? formatDate(invoice.dates.service_date) : invoiceDate;
-  const dueDate = formatDate(invoice.dates?.due_date || invoice.dates?.invoice_date);
-  const receivedDate = formatDate(invoice.dates?.received_date) || new Date().toISOString().split('T')[0];
+  if (!invoice.invoice_number) {
+    throw new Error('Missing invoice_number');
+  }
+  if (!invoice.dates?.invoice_date) {
+    throw new Error('Missing dates.invoice_date');
+  }
+  if (invoice.total == null && invoice.amount_without_tax == null) {
+    throw new Error('Missing total and amount_without_tax');
+  }
+  const invoiceNumber = invoice.invoice_number;
+  const invoiceDate = formatDate(invoice.dates.invoice_date);
+  const serviceDate = invoice.dates.service_date ? formatDate(invoice.dates.service_date) : invoiceDate;
+  const dueDate = invoice.dates.due_date ? formatDate(invoice.dates.due_date) : invoiceDate;
+  const receivedDate = invoice.dates.received_date ? formatDate(invoice.dates.received_date) : today();
   const currency = getCurrencyCode(invoice.currency);
 
   // Supplier (Seller) details
@@ -383,18 +383,11 @@ export function convertJSONToESLOGXML(jsonData: InvoiceJSON | string): string {
   const payeeStreet = extractStreetAddress(invoice.payee?.address, payeeCity, payeePostalCode);
 
   // Calculate totals
-  const subtotal = invoice.amount_without_tax || 0;
-  const taxAmount = invoice.tax_amount || 0;
-  const total = invoice.total || subtotal + taxAmount;
-  const taxRate = invoice.tax_rate || 0;
-
-  // Determine tax category based on rate
-  let taxCategory = 'S'; // Standard rate
-  if (taxRate === 0) {
-    taxCategory = 'E'; // Exempt
-  } else if (taxRate < 10) {
-    taxCategory = 'AA'; // Lower rate
-  }
+  const taxAmount = invoice.tax_amount ?? 0;
+  const subtotal = invoice.amount_without_tax ?? (invoice.total as number) - taxAmount;
+  const total = invoice.total ?? subtotal + taxAmount;
+  const items = invoice.items ?? [];
+  const vatBreakdown = buildVatBreakdown(invoice.tax_rate, subtotal, taxAmount, items);
 
   // Build the XML
   let xml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -642,15 +635,15 @@ export function convertJSONToESLOGXML(jsonData: InvoiceJSON | string): string {
   </G_SG8>`;
 
   // Line items
-  if (invoice.items && invoice.items.length > 0) {
-    invoice.items.forEach((item, index) => {
+  if (items.length > 0) {
+    items.forEach((item, index) => {
       const lineNumber = index + 1;
-      const quantity = item.quantity || 1;
+      const quantity = item.quantity ?? 1;
       const unit = item.unit || 'EA';
-      const lineSubtotal = item.amount_without_tax || 0;
+      const lineSubtotal = item.amount_without_tax ?? 0;
       const unitPrice = quantity > 0 ? lineSubtotal / quantity : 0;
-      const lineTaxRate = item.tax_rate || taxRate;
-      const lineTaxAmount = item.tax_amount || 0;
+      const lineTaxRate = item.tax_rate ?? invoice.tax_rate ?? 0;
+      const lineTaxAmount = item.tax_amount ?? 0;
       const lineTotal = lineSubtotal + lineTaxAmount;
 
       xml += `
@@ -706,7 +699,7 @@ export function convertJSONToESLOGXML(jsonData: InvoiceJSON | string): string {
      <C_C243>
       <D_5278>${lineTaxRate.toFixed(1)}</D_5278>
      </C_C243>
-     <D_5305>${lineTaxRate === 0 ? 'E' : 'S'}</D_5305>
+     <D_5305>${taxCategoryFor(lineTaxRate)}</D_5305>
     </S_TAX>
     <S_MOA>
      <C_C516>
@@ -770,31 +763,35 @@ export function convertJSONToESLOGXML(jsonData: InvoiceJSON | string): string {
     </C_C516>
    </S_MOA>
   </G_SG50>
-  <G_SG52>
+${vatBreakdown
+  .map(
+    (vat) => `  <G_SG52>
    <S_TAX>
     <D_5283>7</D_5283>
     <C_C241>
      <D_5153>VAT</D_5153>
     </C_C241>
     <C_C243>
-     <D_5278>${taxRate.toFixed(1)}</D_5278>
+     <D_5278>${vat.rate.toFixed(1)}</D_5278>
     </C_C243>
-    <D_5305>${taxCategory}</D_5305>
+    <D_5305>${taxCategoryFor(vat.rate)}</D_5305>
    </S_TAX>
    <S_MOA>
     <C_C516>
      <D_5025>125</D_5025>
-     <D_5004>${subtotal.toFixed(2)}</D_5004>
+     <D_5004>${vat.base.toFixed(2)}</D_5004>
     </C_C516>
    </S_MOA>
    <S_MOA>
     <C_C516>
      <D_5025>124</D_5025>
-     <D_5004>${taxAmount.toFixed(2)}</D_5004>
+     <D_5004>${vat.tax.toFixed(2)}</D_5004>
     </C_C516>
    </S_MOA>
   </G_SG52>
- </M_INVOIC>
+`,
+  )
+  .join('')} </M_INVOIC>
 </Invoice>`;
 
   return xml;

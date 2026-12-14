@@ -1,34 +1,42 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { convertJSONToESLOGXML } from '../src/eslog-converter';
 
-describe('convertJSONToESLOGXML - Null Values', () => {
-  beforeEach(() => {
-    vi.setSystemTime(new Date('2025-10-08T12:00:00Z'));
+const base = {
+  invoice_number: '2026-1',
+  supplier: null,
+  payee: null,
+  dates: { invoice_date: '2026-01-15', due_date: null },
+  items: null,
+  amount_without_tax: 100,
+  tax_rate: 22,
+  tax_amount: 22,
+  total: 122,
+};
+
+describe('convertJSONToESLOGXML - missing data', () => {
+  it('refuses an invoice without an invoice number', () => {
+    expect(() => convertJSONToESLOGXML({ ...base, invoice_number: null })).toThrow('Missing invoice_number');
   });
 
-  it('should handle null and undefined values gracefully', () => {
-    const minimalInvoice = {
-      invoice_number: null,
-      supplier: null,
-      payee: null,
-      dates: null,
-      items: null,
-      amount_without_tax: null,
-      tax_rate: null,
-      tax_amount: null,
-      total: null,
-    };
+  it('refuses an invoice without an invoice date', () => {
+    expect(() => convertJSONToESLOGXML({ ...base, dates: { invoice_date: null, due_date: null } })).toThrow(
+      'Missing dates.invoice_date',
+    );
+  });
 
-    const xml = convertJSONToESLOGXML(minimalInvoice);
+  it('refuses an invoice without any amount', () => {
+    expect(() => convertJSONToESLOGXML({ ...base, amount_without_tax: null, total: null })).toThrow(
+      'Missing total and amount_without_tax',
+    );
+  });
 
+  it('refuses a date it cannot read instead of using today', () => {
+    expect(() =>
+      convertJSONToESLOGXML({ ...base, dates: { invoice_date: '30. junij 2025', due_date: null } }),
+    ).toThrow('Unreadable date');
+  });
 
-    // Should still generate valid XML structure
-    expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
-    expect(xml).toContain('<Invoice xmlns="urn:eslog:2.00"');
-    expect(xml).toContain('</Invoice>');
-
-    // Should use defaults for critical values
-    expect(xml).toContain('<D_6345>EUR</D_6345>'); // default currency
-    expect(xml).toMatch(/<D_1004>INV-\d+<\/D_1004>/); // generated invoice number
+  it('converts when only optional parts are missing', () => {
+    expect(convertJSONToESLOGXML(base)).toContain('<D_1004>2026-1</D_1004>');
   });
 });
