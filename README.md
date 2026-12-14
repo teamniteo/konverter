@@ -36,7 +36,7 @@ Nato Claudu pošljite račun in ga prosite za XML za Minimax.
 Modelu podajte `prompt/instructions.md` kot sistemska navodila in `prompt/invoice.schema.json` kot shemo za strukturiran izhod (structured output). Vrnjeni JSON shranite v datoteko in jo pretvorite:
 
 ```
-node src/convert.ts racun.json > racun.xml
+node src/convert.ts racun.json racun.xml
 ```
 
 ## Preverjanje
