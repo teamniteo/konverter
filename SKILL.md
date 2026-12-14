@@ -15,6 +15,7 @@ Preberi celoten dokument, vse strani. Podatke izpiši kot en objekt JSON, ki ust
 - Izdajatelj (`supplier`) je tisti, ki je račun izdal; prejemnik (`payee`) je tisti, ki ga plača.
 - Vsako postavko zapiši posebej, v istem vrstnem redu kot na računu.
 - Datumi v obliki RFC 3339, zneski kot števila brez valute, davčne stopnje v odstotkih (22, ne 0,22), valuta z malimi črkami (`eur`).
+- Številske datume beri z dnevom na prvem mestu (30.6.2025 je 30. junij). Slovenske oznake polj, na primer »valuta« ali »zapade« za rok plačila, so naštete v `prompt/instructions.md`.
 
 JSON shrani v datoteko, na primer `racun.json`.
 
