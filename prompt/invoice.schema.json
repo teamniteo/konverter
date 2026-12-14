@@ -1,0 +1,286 @@
+{
+  "type": "object",
+  "properties": {
+    "invoice_number": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Unique identifier for the invoice"
+    },
+    "supplier": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Supplier's name"
+        },
+        "address": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Supplier's street address"
+        },
+        "city": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Supplier's city"
+        },
+        "postal_code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Supplier's postal code"
+        },
+        "country": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Supplier's country"
+        },
+        "tax_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Supplier's tax identification number"
+        }
+      },
+      "required": [
+        "name",
+        "address",
+        "city",
+        "postal_code",
+        "country",
+        "tax_id"
+      ],
+      "additionalProperties": false
+    },
+    "payee": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Payee's name"
+        },
+        "address": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Payee's street address"
+        },
+        "city": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Payee's city"
+        },
+        "postal_code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Payee's postal code"
+        },
+        "country": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Payee's country"
+        },
+        "tax_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Payee's tax identification number"
+        }
+      },
+      "required": [
+        "name",
+        "address",
+        "city",
+        "postal_code",
+        "country",
+        "tax_id"
+      ],
+      "additionalProperties": false
+    },
+    "dates": {
+      "type": "object",
+      "properties": {
+        "invoice_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Date when the invoice was issued, RFC3339",
+          "format": "date-time"
+        },
+        "service_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Date of service, RFC3339",
+          "format": "date-time"
+        },
+        "service_date_start": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Start date of the service period, RFC3339",
+          "format": "date-time"
+        },
+        "service_date_end": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "End date of the service period, RFC3339",
+          "format": "date-time"
+        },
+        "due_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Due date for payment, RFC3339",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "invoice_date",
+        "service_date",
+        "service_date_start",
+        "service_date_end",
+        "due_date"
+      ],
+      "additionalProperties": false
+    },
+    "items": {
+      "type": "array",
+      "description": "Every individual invoice line item, in source-document order",
+      "items": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Description of the good or service"
+          },
+          "quantity": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Quantity of the item"
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Unit of measurement"
+          },
+          "tax_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tax rate as a percentage"
+          },
+          "amount_without_tax": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Line amount excluding tax"
+          },
+          "tax_amount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Line tax amount"
+          }
+        },
+        "required": [
+          "description",
+          "quantity",
+          "unit",
+          "tax_rate",
+          "amount_without_tax",
+          "tax_amount"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "amount_without_tax": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Total amount before tax"
+    },
+    "tax_rate": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Overall tax rate as a percentage; null when multiple rates apply"
+    },
+    "tax_amount": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Total tax amount"
+    },
+    "total": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Total amount including tax"
+    },
+    "currency": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "ISO 4217 currency code in lowercase",
+      "pattern": "^[a-z]{3}$"
+    }
+  },
+  "required": [
+    "invoice_number",
+    "supplier",
+    "payee",
+    "dates",
+    "items",
+    "amount_without_tax",
+    "tax_rate",
+    "tax_amount",
+    "total",
+    "currency"
+  ],
+  "additionalProperties": false
+}
