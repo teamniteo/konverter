@@ -22,7 +22,7 @@ JSON shrani v datoteko, na primer `racun.json`.
 ## 2. Pretvori v XML
 
 ```
-node src/convert.ts racun.json > racun.xml
+node src/convert.ts racun.json racun.xml
 ```
 
 ## 3. Preveri XML
