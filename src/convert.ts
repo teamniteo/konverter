@@ -4,7 +4,7 @@ import { convertJSONToESLOGXML } from './eslog-converter.ts';
 const [input, output] = process.argv.slice(2);
 
 if (!input) {
-  console.error('Uporaba: node src/convert.ts racun.json racun.xml');
+  console.error('Uporaba: node convert.ts racun.json racun.xml');
   process.exit(1);
 }
 
